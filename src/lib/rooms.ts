@@ -1,6 +1,7 @@
 // ===================================================================
-// CONFIG — sample data. Replace BUILDINGS, ROOMS and classesFor() with
-// the real campus data / timetable feed. Everything below CONFIG is pure.
+// CONFIG — clearly labelled sample data. Replace BUILDINGS, ROOMS and
+// classesFor() with real campus data / timetable feed when ready.
+// Do not present sample room numbers as real. Everything below CONFIG is pure.
 // ===================================================================
 export type RoomType = "study" | "lab" | "seminar";
 export type Feature = "power" | "pcs" | "board";
@@ -109,10 +110,14 @@ export function reportList(x: unknown): Report[] {
 }
 
 export function decayedReportStrength(report: Report, now: number): number {
+  if (now >= report.until) return 0;
   const age = Math.max(0, now - report.at);
+  if (report.kind === "self") {
+    const span = Math.max(1, report.until - report.at);
+    return 0.6 + 0.4 * Math.max(0, (report.until - now) / span);
+  }
   if (age >= SEEN_MS) return 0;
-  const remaining = report.status === "free" ? 1 : report.until > now ? 1 : 1 - age / SEEN_MS;
-  return Math.max(0, remaining * (1 - age / SEEN_MS));
+  return Math.max(0.2, 1 - age / SEEN_MS);
 }
 
 export function isDisputed(reports: Report[]): boolean {
@@ -142,16 +147,18 @@ export function heatmapFreeRatio(room: Room, weekday: number, hour: number): num
 export function getEvidence(room: Room, now: number, reports: Report[], simulatedSensor = false): Evidence[] {
   const evidence: Evidence[] = [];
   const d = new Date(now);
-  const active = reports.filter((r) => r.status === "free" ? r.until > now : r.until > now).slice(0, 5);
+  const active = reports.filter((r) => r.until > now).slice(0, 5);
   for (const r of active) {
     const strength = decayedReportStrength(r, now);
     if (strength > 0) evidence.push({ source: "reports", signal: r.status === "free" ? "free" : "taken", strength, at: r.at });
   }
-  const block = classesFor(room, d.getDay()).find((b) => {
-    const h = d.getHours() + d.getMinutes() / 60;
-    return h >= b.start && h < b.end;
-  });
-  evidence.push({ source: "timetable", signal: block ? "taken" : "free", strength: block ? 0.75 : 0.28, at: now });
+  if (room.type !== "study") {
+    const block = classesFor(room, d.getDay()).find((b) => {
+      const h = d.getHours() + d.getMinutes() / 60;
+      return h >= b.start && h < b.end;
+    });
+    evidence.push({ source: "timetable", signal: block ? "taken" : "free", strength: block ? 0.75 : 0.28, at: now });
+  }
   const ratio = heatmapFreeRatio(room, d.getDay(), d.getHours());
   evidence.push({ source: "history", signal: ratio >= 0.5 ? "free" : "taken", strength: 0.12, at: now });
   if (simulatedSensor) {
@@ -168,52 +175,60 @@ export function computeConfidence(room: Room, building: Building, reports: Repor
     return { score: 0, status: "closed", evidenceText: "Building closed", conflicting: false, sources: [], disputed: false };
   }
   const list = Array.isArray(reports) ? reportList(reports) : reports ? reportList([reports]) : [];
-  const active = list.filter((r) => r.status === "free" ? r.until > now : r.until > now);
+  const active = list.filter((r) => r.until > now);
   const disputed = isDisputed(list);
-  const usable = disputed ? active.filter((r) => r.status === (active[0]?.status ?? r.status)) : active;
-  const evidence = getEvidence(room, now, usable, simulatedSensor);
-  let score = 50;
+  const latest = active[0];
+  const conflicting = active.some((r) => r.status !== latest?.status && Math.abs(r.at - latest.at) <= 15 * 60_000);
+  const evidence = getEvidence(room, now, active, simulatedSensor);
   const sources = evidence.map((e) => ({ ...e }));
 
-  const recentReports = usable.filter((r) => now - r.at <= 15 * 60_000);
-  const agreeing = recentReports.filter((r) => r.status === recentReports[0]?.status);
-  const conflicting = recentReports.some((r) => r.status !== recentReports[0]?.status);
-  if (recentReports.length) {
-    let freeSignal = 0;
-    for (const r of recentReports) {
-      const strength = decayedReportStrength(r, now);
-      const push = r.status === "free" ? 42 : -42;
-      freeSignal += push * strength;
-    }
-    score += freeSignal / Math.max(1, recentReports.length);
-    if (agreeing.length >= 2) score += agreeing[0].status === "free" ? 10 : -10;
-  }
-  if (conflicting) score = 50;
-
-  for (const e of evidence.filter((e) => e.source !== "reports")) {
-    if (e.signal === "free") score += e.strength * (e.source === "timetable" ? 28 : e.source === "sensor" ? 38 : 10);
-    if (e.signal === "taken") score -= e.strength * (e.source === "timetable" ? 38 : e.source === "sensor" ? 38 : 10);
-  }
-  score = Math.max(0, Math.min(100, Math.round(score)));
-
   const cur = classesFor(room, d.getDay()).find((b) => h >= b.start && h < b.end);
-  let status: Status;
-  if (cur && !recentReports.some((r) => r.status === "free" && decayedReportStrength(r, now) > 0.2)) status = "class";
-  else if (score >= 82) status = "free";
-  else if (score >= 62) status = "likely";
-  else if (score >= 42) status = "unknown";
-  else status = "taken";
+  const sensorEv = evidence.find((e) => e.source === "sensor");
+  const sensorDelta = sensorEv ? (sensorEv.signal === "free" ? 8 : -8) : 0;
+  const histDelta = heatmapFreeRatio(room, d.getDay(), d.getHours()) >= 0.5 ? 2 : -2;
 
-  let evidenceText = "No recent student report";
-  if (recentReports.length) {
-    const freeCount = recentReports.filter((r) => r.status === "free").length;
-    const takenCount = recentReports.length - freeCount;
-    if (conflicting) evidenceText = "Conflicting reports";
-    else if (freeCount) evidenceText = `${freeCount} student${freeCount === 1 ? "" : "s"} say empty (${recentReports.filter((r) => r.status === "free").map((r) => ago(now, r.at)).join("; ")})`;
-    else evidenceText = `${takenCount} student${takenCount === 1 ? "" : "s"} say full (${recentReports.filter((r) => r.status === "taken").map((r) => ago(now, r.at)).join("; ")})`;
+  let status: Status;
+  let score: number;
+  if (latest) {
+    const strength = decayedReportStrength(latest, now);
+    if (latest.status === "free") {
+      status = "free";
+      score = Math.round(82 + 16 * strength);
+    } else {
+      status = "taken";
+      score = Math.round(30 - 22 * strength);
+    }
+  } else if (cur) {
+    status = "class";
+    score = 18 + histDelta + sensorDelta;
+  } else if (room.type === "study") {
+    status = "unknown";
+    score = 52 + histDelta + sensorDelta;
+  } else {
+    status = "likely";
+    score = 72 + histDelta + sensorDelta;
   }
+
+  if (status === "likely") score = Math.max(62, Math.min(81, score));
+  else if (status === "unknown") score = Math.max(42, Math.min(61, score));
+  else if (status === "class") score = Math.max(8, Math.min(35, score));
+  else score = Math.max(0, Math.min(100, score));
+
+  let evidenceText: string;
+  if (latest) {
+    if (latest.status === "free") evidenceText = `Reported empty ${ago(now, latest.at)}`;
+    else if (latest.kind === "self") evidenceText = `In use until ${clock(latest.until)}`;
+    else evidenceText = `Reported full ${ago(now, latest.at)}`;
+  } else if (cur) {
+    evidenceText = `Class until ${hhmm(cur.end)}`;
+  } else if (room.type === "study") {
+    evidenceText = "Study room · no recent report";
+  } else {
+    evidenceText = `Free per timetable until ${clock(nextRoomFreeTime(room, building, now))}`;
+  }
+
+  if (latest && cur) evidenceText += ` · class until ${hhmm(cur.end)}`;
   if (disputed) evidenceText += " · disputed report ignored";
-  if (cur) evidenceText += ` · class until ${hhmm(cur.end)}`;
   if (simulatedSensor) evidenceText += " · simulated sensor contributing";
   return { score, status, evidenceText, conflicting, sources, disputed };
 }
@@ -221,23 +236,59 @@ export function computeConfidence(room: Room, building: Building, reports: Repor
 export function computeStatus(room: Room, building: Building, report: Report[] | Report | null | undefined, now: number, sensor = false): RoomStatus {
   const c = computeConfidence(room, building, report, now, sensor);
   if (c.status === "closed") return { status: "closed", line: `Closed · opens ${hhmm(building.open)}${new Date(now).getHours() >= building.close ? " tomorrow" : ""}` };
-  const d = new Date(now); const h = d.getHours() + d.getMinutes() / 60;
+  const list = Array.isArray(report) ? reportList(report) : report ? reportList([report]) : [];
+  const latest = list.find((r) => r.until > now);
   const nextFree = nextRoomFreeTime(room, building, now);
-  const line = c.status === "taken" || c.status === "class"
-    ? `Likely free around ${clock(nextFree)}`
-    : `Free until ${clock(nextFree)}`;
+
+  let line: string;
+  if (c.status === "free" && latest) line = `Reported empty ${ago(now, latest.at)}`;
+  else if (c.status === "taken" && latest) line = latest.kind === "self" ? `In use until ${clock(latest.until)}` : `Reported full ${ago(now, latest.at)}`;
+  else if (c.status === "class") line = `Class until ${clock(nextFree)}`;
+  else if (c.status === "likely") line = `Free per timetable until ${clock(nextFree)}`;
+  else line = `Unconfirmed · open until ${hhmm(building.close)}`;
+
   return { status: c.status, line, note: c.evidenceText };
 }
 
 export function nextRoomFreeTime(room: Room, building: Building, now: number): number {
-  const d = new Date(now); const h = d.getHours() + d.getMinutes() / 60;
+  const d = new Date(now);
+  const h = d.getHours() + d.getMinutes() / 60;
+  const closeMs = new Date(now).setHours(Math.floor(building.close), Math.round((building.close % 1) * 60), 0, 0);
   const blocks = classesFor(room, d.getDay());
   const current = blocks.find((b) => h >= b.start && h < b.end);
-  if (current) return new Date(now).setHours(Math.floor(current.end), Math.round((current.end % 1) * 60), 0, 0);
+  if (current) {
+    const endMs = new Date(now).setHours(Math.floor(current.end), Math.round((current.end % 1) * 60), 0, 0);
+    return Math.min(endMs, closeMs);
+  }
   const next = blocks.find((b) => b.start >= h);
-  if (next) return new Date(now).setHours(Math.floor(next.start), Math.round((next.start % 1) * 60), 0, 0);
-  return new Date(now).setHours(Math.floor(building.close), 0, 0, 0);
+  if (next) {
+    const startMs = new Date(now).setHours(Math.floor(next.start), Math.round((next.start % 1) * 60), 0, 0);
+    return Math.min(startMs, closeMs);
+  }
+  return closeMs;
 }
+
+export interface RoomFilters {
+  building?: string;
+  type?: "all" | RoomType;
+  features?: Feature[];
+  minSeats?: number;
+  hideTakenAndClosed?: boolean;
+}
+
+export function filterRooms<T extends { room: Room; confidence: ConfidenceResult }>(items: T[], filters: RoomFilters): T[] {
+  const { building = "all", type = "all", features = [], minSeats = 0, hideTakenAndClosed = false } = filters;
+  return items.filter(({ room, confidence }) => {
+    if (building !== "all" && room.building !== building) return false;
+    if (type !== "all" && room.type !== type) return false;
+    if (features.some((f) => !room.features.includes(f))) return false;
+    if (room.seats < minSeats) return false;
+    if (hideTakenAndClosed && (confidence.status === "taken" || confidence.status === "class" || confidence.status === "closed")) return false;
+    return true;
+  });
+}
+
+const CONFIDENCE_TIER: Record<Status, number> = { free: 3, likely: 2, unknown: 1, taken: 0, class: 0, closed: 0 };
 
 export interface RoomPreferences { people: number; durationMinutes: number; features: Feature[]; building: string }
 export function rankRooms(preferences: RoomPreferences, reports: Record<string, Report[]>, now: number, sensor = false) {
@@ -245,21 +296,29 @@ export function rankRooms(preferences: RoomPreferences, reports: Record<string, 
     const building = BUILDINGS.find((b) => b.id === room.building)!;
     const confidence = computeConfidence(room, building, reports[room.id] ?? [], now, sensor);
     const freeUntil = nextRoomFreeTime(room, building, now);
-    const freeMinutes = Math.max(0, (freeUntil - now) / 60000);
-    const featureMatches = preferences.features.filter((f) => room.features.includes(f)).length;
-    const seatPenalty = room.seats < preferences.people ? 100 : room.seats > preferences.people * 3 ? (room.seats - preferences.people * 3) * 2 : 0;
-    const proximity = !preferences.building || preferences.building === room.building ? 12 : 0;
-    const durationBonus = freeMinutes >= preferences.durationMinutes ? 20 : -Math.min(40, (preferences.durationMinutes - freeMinutes) / 5);
-    const featureBonus = featureMatches * 18;
-    const score = confidence.score + durationBonus + featureBonus - seatPenalty + proximity;
-    const reasons = [
-      `${confidence.score}% confidence`,
-      freeMinutes >= preferences.durationMinutes ? `free for at least ${preferences.durationMinutes} min` : `free for about ${Math.round(freeMinutes)} min`,
-      `${room.seats} seats`,
-      featureMatches === preferences.features.length ? "has all requested features" : `${featureMatches}/${preferences.features.length} features matched`,
-    ];
-    return { room, confidence, freeUntil, score, reasons };
-  }).sort((a, b) => b.score - a.score);
+    const freeMinutes = Math.max(0, (freeUntil - now) / 60_000);
+    return { room, building, confidence, freeUntil, freeMinutes };
+  })
+    .filter(({ room, confidence, freeMinutes }) => {
+      if (confidence.status === "taken" || confidence.status === "class" || confidence.status === "closed") return false;
+      if (preferences.building && preferences.building !== "all" && room.building !== preferences.building) return false;
+      if (room.seats < preferences.people) return false;
+      if (preferences.features.some((f) => !room.features.includes(f))) return false;
+      if (freeMinutes < preferences.durationMinutes) return false;
+      return true;
+    })
+    .map(({ room, building, confidence, freeUntil, freeMinutes }) => {
+      const oversizePenalty = room.seats > preferences.people * 2 ? (room.seats - preferences.people * 2) * 2 : (room.seats - preferences.people) * 0.5;
+      const score = CONFIDENCE_TIER[confidence.status] * 100 + confidence.score - oversizePenalty;
+      const reasons = [
+        confidence.status === "free" ? "Confirmed empty" : confidence.status === "likely" ? "Likely free per timetable" : "Unconfirmed study room",
+        `free for ${Math.round(freeMinutes)} min`,
+        `${room.seats} seats`,
+        ...(preferences.features.length ? ["has all requested features"] : []),
+      ];
+      return { room, building, confidence, freeUntil, freeMinutes, score, reasons };
+    })
+    .sort((a, b) => b.score - a.score);
 }
 
 export function checkRateLimit(history: number[], now: number): { allowed: boolean; retryAfter: number } {
