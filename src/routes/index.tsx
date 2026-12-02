@@ -395,54 +395,63 @@ function Index() {
         </section>
       )}
 
-      <header className="flex flex-wrap items-center justify-between gap-2 py-4">
-        <div>
-          <h1 className="text-xl font-extrabold tracking-tight">Ashesi Free Rooms</h1>
-          <p className="text-xs text-muted-foreground">
-            {formatDayTime(now)} · Exam week · you've made {updates} {updates === 1 ? "update" : "updates"}
-          </p>
+      <header className="flex flex-wrap items-center justify-between gap-3 py-5">
+        <div className="flex items-center gap-3">
+          <div className="ashesi-emblem grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-accent/50 text-lg font-black" aria-label="Ashesi University">
+            AU
+          </div>
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">Ashesi University</p>
+            <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">Free Rooms</h1>
+            <p className="text-xs text-muted-foreground">
+              {formatDayTime(now)} · Exam week · {updates} {updates === 1 ? "update" : "updates"} made
+            </p>
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <button
             aria-label="Toggle dark mode"
-            className="min-h-11 min-w-11 rounded-full border border-border bg-card px-3 text-sm font-semibold"
+            className="min-h-11 min-w-11 rounded-full border border-border bg-card px-3 text-sm font-semibold shadow-sm"
             onClick={() => setDark((v) => !v)}
           >
             {dark ? "☀" : "☾"}
           </button>
-          <span className="flex min-h-11 items-center rounded-full border border-border bg-card px-3 text-xs font-medium">
-            ● {SYNC[sync]}
+          <span className="flex min-h-11 items-center rounded-full border border-border bg-card px-3 text-xs font-medium shadow-sm">
+            <span className="mr-1.5 h-2 w-2 rounded-full bg-st-free" /> {SYNC[sync]}
           </span>
         </div>
       </header>
 
-      <section className="rounded-3xl bg-primary p-5 text-primary-foreground shadow-sm">
+      <section className="ashesi-hero rounded-[28px] bg-primary p-5 text-primary-foreground shadow-lg sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="rounded-full bg-primary-foreground/15 px-3 py-1 text-xs font-bold">
-            Exam week · Berekuso
+          <span className="rounded-full border border-primary-foreground/25 bg-primary-foreground/12 px-3 py-1.5 text-xs font-bold tracking-wide">
+            Exam week · Berekuso campus
+          </span>
+          <span className="rounded-full bg-accent px-3 py-1.5 text-xs font-black text-accent-foreground">
+            LIVE CAMPUS STATUS
           </span>
         </div>
-        <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
+        <div className="mt-5 flex flex-wrap items-end justify-between gap-5">
           <div>
-            <p className="text-sm font-medium opacity-90">Rooms likely free right now</p>
-            <p className="text-6xl font-black leading-none sm:text-7xl">{freeNowCount}</p>
-            <p className="mt-2 text-xs opacity-90">
+            <p className="text-sm font-semibold opacity-90">Rooms likely free right now</p>
+            <p className="mt-1 text-6xl font-black leading-none tracking-tight sm:text-7xl">{freeNowCount}</p>
+            <p className="mt-3 text-xs opacity-90">
               {unconfirmedCount} unconfirmed · {takenOrClassCount} taken or in class
             </p>
           </div>
           <button
-            className="min-h-12 rounded-xl bg-primary-foreground px-5 py-3 text-sm font-bold text-primary shadow-sm"
+            className="min-h-14 rounded-2xl bg-accent px-6 py-3 text-sm font-black text-accent-foreground shadow-md transition-transform hover:-translate-y-0.5"
             onClick={() => setFinder(true)}
           >
-            Find me a room
+            Find me a room →
           </button>
         </div>
-        <p className="mt-4 border-t border-primary-foreground/20 pt-3 text-xs opacity-90">
-          Built on the Honour Code: report what you see, keep every room honest.
+        <p className="mt-5 border-t border-primary-foreground/20 pt-4 text-xs font-medium opacity-90">
+          “At Ashesi, trust and integrity guide every report.”
         </p>
       </section>
 
-      <nav className="mt-4 flex gap-2 overflow-x-auto pb-1" aria-label="Buildings">
+      <nav className="mt-5 flex gap-2 overflow-x-auto pb-1" aria-label="Buildings">
         {[{ id: "all", name: "All" }, ...BUILDINGS].map((b) => {
           const count = all.filter(
             (x) => (b.id === "all" || x.room.building === b.id) && (x.confidence.status === "free" || x.confidence.status === "likely"),
@@ -536,7 +545,7 @@ function Index() {
                     <li
                       id={`room-card-${room.id}`}
                       key={room.id}
-                      className="overflow-hidden rounded-2xl border border-border bg-card"
+                      className="ashesi-card overflow-hidden rounded-2xl border border-border bg-card"
                     >
                       <button
                         aria-expanded={isOpen}
