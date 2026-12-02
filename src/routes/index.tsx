@@ -117,7 +117,7 @@ function Index() {
     const saved = safeGet("fr-theme");
     if (saved === "dark") return true;
     if (saved === "light") return false;
-    return typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+    return Boolean(typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
   });
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);

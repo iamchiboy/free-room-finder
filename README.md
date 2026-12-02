@@ -16,8 +16,24 @@ Status rules (`computeStatus`), report validation (`validateReport`) and `escape
 ## Backend
 Shared data uses Lovable Cloud (Postgres + Realtime). One row per room in `room_reports` (`room_id, status, kind, at, until`, ms timestamps), with database checks for valid statuses and a 3-hour max duration. The app reads the table once, subscribes to changes, and writes only on a button tap (serialised per room). If the backend is unavailable it keeps reports in memory and shows "This device only"; with no data after 10 s it shows "Can't reach shared data".
 
-## 60-second demo script
-1. **Problem (10 s):** "It's exam week. You walk three floors and every room is taken. Free Rooms tells you where to go before you walk."
-2. **Live demo (25 s):** Phone A and phone B both open the app — big number shows rooms free now. On phone A tap *Quiet Room G1 → It's empty*. Phone B updates instantly: "Reported empty just now". On phone B tap *Group Pod G2 → I'm using it, 1 h*; phone A shows "In use until …".
-3. **Trust (15 s):** "Every status shows its source. Reports expire on their own — empty/full after 20 minutes, 'using it' after the time you picked — so stale data disappears. With no report, labs and seminar rooms fall back to the timetable as 'Likely free'; study rooms honestly say 'Unconfirmed'. We never claim free without evidence."
-4. **Roadmap (10 s):** wifi-based occupancy counts, the real university timetable feed, and "free until" alerts.
+## Hackathon features
+
+- **Confidence score:** report decay, agreement/conflict handling, timetable evidence, weak sample history and optional simulated sensor evidence merge into a 0–100 probability.
+- **Still using it?:** local claims persist safely, show a five-minute check-in banner and support a one-tap “I've left.”
+- **Find me a room:** ranks the single best room plus two alternatives against seats, features, duration, probability and building proximity.
+- **Free until:** cards show the next timetable class or building closing time.
+- **QR:** `#room-lib-s101` style links open a full-screen check-in; `#qr-sheet` creates a printable sheet. QR code loading is CDN-only and activated for the sheet.
+- **Notifications:** in-page/toast notice when a selected room or any room becomes free while the page stays open.
+- **Dashboard:** accessible Recharts view for hourly and building utilisation, sample peak hours and demand watchlist.
+- **Evidence adapter:** `getEvidence(room, now, reports, sensorEnabled)` returns `{source, signal, strength, at}` evidence. The simulated sensor demonstrates pluggable sensors.
+
+## Honest limitations and roadmap
+
+1. Reports are anonymous and can be inaccurate or malicious; add signed/identity-backed moderation for production.
+2. Page-open notifications are not push notifications.
+3. Campus rooms, timetable and history are clearly labelled sample data.
+4. Sensor values are simulated until wifi access-point or door-sensor adapters are connected.
+5. Shared report history has backend constraints in the existing one-row-per-room schema. Production should migrate to a short append-only report subcollection or aggregate document and server-side validation.
+6. Next: real timetable feed, server-side rate limiting, dispute evidence, aggregate Redis/Postgres counters, push notifications with opt-in consent, and study-buddy tags.
+
+See `DEMO.md` for a 90-second demo script.

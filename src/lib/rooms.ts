@@ -178,7 +178,7 @@ export function computeConfidence(room: Room, building: Building, reports: Repor
   const active = list.filter((r) => r.until > now);
   const disputed = isDisputed(list);
   const latest = active[0];
-  const conflicting = active.some((r) => r.status !== latest?.status && Math.abs(r.at - latest.at) <= 15 * 60_000);
+  const conflicting = Boolean(latest && active.some((r) => r.status !== latest.status && Math.abs(r.at - latest.at) <= 15 * 60_000));
   const evidence = getEvidence(room, now, active, simulatedSensor);
   const sources = evidence.map((e) => ({ ...e }));
 
