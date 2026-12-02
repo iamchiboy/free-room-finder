@@ -259,11 +259,11 @@ function Index() {
     const check = checkRateLimit(history.concat(hourHistory), tapNow);
     if (!check.allowed) {
       setToast(`Please wait ${Math.ceil(check.retryAfter / 60_000)} minute(s)`);
-      return;
+      return false;
     }
     if (kind === "using" && claim && claim.until > tapNow && claim.roomId !== roomId) {
       setToast("You already have an active claim in another room");
-      return;
+      return false;
     }
 
     const rep = makeReport(kind, tapNow, minutes);
@@ -282,6 +282,7 @@ function Index() {
 
     setToast(kind === "using" ? `Marked in use for ${minutes} min` : kind === "empty" ? "Thanks — marked empty" : "Thanks — marked full");
     setOpen(null);
+    return true;
   };
 
   const activeClaim = claim && claim.until > now ? claim : null;
@@ -338,7 +339,13 @@ function Index() {
       return (
         <QRCheckIn
           room={room}
-          onReport={(kind) => report(room.id, kind, kind === "using" ? 60 : 20)}
+          onReport={async (kind) => {
+            const ok = await report(room.id, kind, kind === "using" ? 60 : 20);
+            if (ok) {
+              location.hash = "";
+              setHashRoom(null);
+            }
+          }}
           onClose={() => {
             location.hash = "";
             setHashRoom(null);
