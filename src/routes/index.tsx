@@ -66,8 +66,20 @@ function Index(){
   const nudge=activeClaim&&activeClaim.until-now<=5*60000&&activeClaim.until>now;
   const claimedRoom=activeClaim?ROOMS.find(r=>r.id===activeClaim.roomId):null;
 
-  useEffect(()=>{if(notifyRoom==="off")return;const previous=window as any;return()=>{}},[notifyRoom]);
   const matches=useMemo(()=>rankRooms({people,durationMinutes:duration,features:need,building:preferred},reports,now,sensor).slice(0,3),[people,duration,need,preferred,reports,now,sensor]);
+
+  const previousStatuses = useRef<Record<string, Status>>({});
+  useEffect(() => {
+    if (notifyRoom === "off") return;
+    const freed = all.filter(({ room, confidence }) => {
+      const was = previousStatuses.current[room.id];
+      const isFree = confidence.status === "free" || confidence.status === "likely";
+      const matches = notifyRoom === "all" || notifyRoom === room.id;
+      return matches && isFree && !!was && was !== confidence.status && (was === "taken" || was === "class" || was === "unknown");
+    });
+    all.forEach(({ room, confidence }) => { previousStatuses.current[room.id] = confidence.status; });
+    if (freed[0]) setToast(`${freed[0].room.name} is free now`);
+  }, [all, notifyRoom]);
 
   if(qrSheet)return <QRSheet onClose={()=>{location.hash="";setQrSheet(false)}} qrRef={qrRef} />;
   if(hashRoom){const room=ROOMS.find(r=>r.id===hashRoom);if(room)return <QRCheckIn room={room} onReport={(kind)=>report(room.id,kind,kind==="using"?60:20)} onClose={()=>{location.hash="";setHashRoom(null)}} />}
@@ -99,6 +111,6 @@ function Index(){
 function pill(on:boolean){return `min-h-10 shrink-0 rounded-full border px-3 text-sm ${on?"border-primary bg-primary text-primary-foreground":"border-border bg-card"}`}
 function Choice({label,values,selected,on}:{label:string;values:{v:number,l:string}[];selected:number;on:(v:number)=>void}){return <div><p className="mb-2 text-sm font-semibold">{label}</p><div className="grid grid-cols-4 gap-2">{values.map(x=><button key={x.v} className={`${pill(selected===x.v)} !min-h-12 !w-full`} onClick={()=>on(x.v)}>{x.l}</button>)}</div></div>}
 
-function QRCheckIn({room,onReport,onClose}:{room:any;onReport:(kind:"using"|"empty"|"full")=>void;onClose:()=>void}){return <main className="fixed inset-0 z-50 overflow-auto bg-background p-5"><div className="mx-auto max-w-md"><button className="min-h-11 text-sm font-bold" onClick={onClose}>← Back to all rooms</button><h1 className="mt-8 text-3xl font-black">{room.name}</h1><p class="mt-2 text-muted-foreground">Tap once. No account, no name.</p><div className="mt-8 grid gap-3"><button className="min-h-20 rounded-2xl bg-primary text-xl font-black text-primary-foreground" onClick={()=>onReport("using")}>I'm here (1 h)</button><button className="min-h-20 rounded-2xl border-2 border-st-free text-xl font-black" onClick={()=>onReport("empty")}>It's empty</button><button className="min-h-20 rounded-2xl border-2 border-st-taken text-xl font-black" onClick={()=>onReport("full")}>It's full</button></div></main>}
+function QRCheckIn({room,onReport,onClose}:{room:any;onReport:(kind:"using"|"empty"|"full")=>void;onClose:()=>void}){return <main className="fixed inset-0 z-50 overflow-auto bg-background p-5"><div className="mx-auto max-w-md"><button className="min-h-11 text-sm font-bold" onClick={onClose}>← Back to all rooms</button><h1 className="mt-8 text-3xl font-black">{room.name}</h1><p className="mt-2 text-muted-foreground">Tap once. No account, no name.</p><div className="mt-8 grid gap-3"><button className="min-h-20 rounded-2xl bg-primary text-xl font-black text-primary-foreground" onClick={()=>onReport("using")}>I'm here (1 h)</button><button className="min-h-20 rounded-2xl border-2 border-st-free text-xl font-black" onClick={()=>onReport("empty")}>It's empty</button><button className="min-h-20 rounded-2xl border-2 border-st-taken text-xl font-black" onClick={()=>onReport("full")}>It's full</button></div></main>}
 
 function QRSheet({onClose,qrRef}:{onClose:()=>void;qrRef:React.RefObject<HTMLDivElement|null>}){return <main ref={qrRef} className="min-h-screen bg-white p-6 text-black"><div className="mb-6 flex justify-between print:hidden"><button onClick={onClose}>← Back</button><button className="rounded-xl border px-4 py-2 font-bold" onClick={()=>window.print()}>Print</button></div><h1 className="text-2xl font-black">Free Rooms — QR check-in sheet</h1><p className="mb-6 text-sm">Sample campus rooms. Scan to report current availability.</p><div className="grid grid-cols-2 gap-4 sm:grid-cols-3">{ROOMS.map(r=><section key={r.id} className="break-inside-avoid rounded-xl border border-gray-300 p-3 text-center"><p className="mb-2 text-sm font-bold">{r.name}</p><div data-qr={r.id} className="mx-auto flex min-h-[120px] w-[120px] justify-center"/><p className="mt-2 text-xs">#room-{r.id}</p></section>)}</div></main>}
