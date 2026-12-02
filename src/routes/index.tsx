@@ -826,9 +826,8 @@ function Index() {
 }
 
 function pill(on: boolean) {
-  return `min-h-11 shrink-0 rounded-full border px-3 text-sm font-medium ${
-    on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground"
-  }`;
+  return `min-h-11 shrink-0 rounded-full border px-3 text-sm font-medium ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground"
+    }`;
 }
 
 function Choice({
