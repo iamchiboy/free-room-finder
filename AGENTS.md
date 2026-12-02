@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Free Rooms rules
+- Campus data and the sample timetable live only in the CONFIG section of src/lib/rooms.ts; why: a real feed replaces one place.
+- Status, validation and escaping are pure functions in src/lib/rooms.ts with tests in src/test/rooms.test.ts; why: logic must be testable without the DOM.
+- Report expiry is computed at render time from `until`; never add cleanup jobs or timer writes; why: writes happen only on user taps.
+- Shared reports: table room_reports, one row per room, anonymous; client falls back to in-memory reports when the backend is unreachable.
