@@ -123,8 +123,10 @@ export function decayedReportStrength(report: Report, now: number): number {
 export function isDisputed(reports: Report[]): boolean {
   const ordered = [...reports].sort((a, b) => a.at - b.at);
   for (let i = 0; i < ordered.length; i++) {
-    const later = ordered.slice(i + 1).filter((r) => r.at - ordered[i].at <= 15 * 60_000);
-    if (later.length >= 2 && later.every((r) => r.status !== ordered[i].status)) return true;
+    const current = ordered[i];
+    if (!current) continue;
+    const later = ordered.slice(i + 1).filter((r) => r.at - current.at <= 15 * 60_000);
+    if (later.length >= 2 && later.every((r) => r.status !== current.status)) return true;
   }
   return false;
 }
@@ -286,6 +288,17 @@ export function filterRooms<T extends { room: Room; confidence: ConfidenceResult
     if (hideTakenAndClosed && (confidence.status === "taken" || confidence.status === "class" || confidence.status === "closed")) return false;
     return true;
   });
+}
+
+export interface FilterOptions { building: string; type: RoomType | "all"; features: Feature[]; minSeats: number; hideTakenAndClosed: boolean }
+export function filterRooms(items: { room: Room; confidence: ConfidenceResult }[], options: FilterOptions) {
+  return items.filter(({ room, confidence }) =>
+    (options.building === "all" || room.building === options.building) &&
+    (options.type === "all" || room.type === options.type) &&
+    options.features.every((feature) => room.features.includes(feature)) &&
+    room.seats >= options.minSeats &&
+    (!options.hideTakenAndClosed || (confidence.status !== "taken" && confidence.status !== "closed"))
+  );
 }
 
 const CONFIDENCE_TIER: Record<Status, number> = { free: 3, likely: 2, unknown: 1, taken: 0, class: 0, closed: 0 };
