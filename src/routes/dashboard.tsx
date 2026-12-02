@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { BUILDINGS, ROOMS, heatmapPrior } from "@/lib/rooms";
 
 export const Route = createFileRoute("/dashboard")({
-  head: () => ({ meta: [{ title: "Facilities dashboard — Free Rooms" }] }),
+  head: () => ({ meta: [{ title: "Facilities dashboard — Ashesi Free Rooms" }] }),
   component: Dashboard,
 });
 
@@ -23,6 +23,7 @@ function Dashboard() {
     return { name: building.name, utilisation: 100 - unused, unused };
   });
   const peak = [...hourly].sort((a, b) => b.utilisation - a.utilisation)[0];
+  const mostUnusedBuilding = [...buildings].sort((a, b) => b.unused - a.unused)[0];
   const highDemand = ROOMS.map((room) => ({ room, taken: heatmapPrior(room, weekday, 14).taken })).sort((a, b) => b.taken - a.taken).slice(0, 3);
 
   return (
@@ -30,7 +31,7 @@ function Dashboard() {
       <header className="flex items-center justify-between py-5"><div><p className="text-xs font-bold uppercase text-muted-foreground">Facilities</p><h1 className="text-2xl font-black">Utilisation dashboard</h1></div><Link to="/" className="min-h-11 rounded-xl border border-border px-4 py-3 text-sm font-bold">← Back to rooms</Link></header>
       <p className="mb-5 rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">Sample aggregate data for demo planning. Counters are by room, weekday and hour — no individual reports are stored.</p>
 
-      <section className="grid gap-3 sm:grid-cols-3"><Metric label="Peak exam-week hour" value={`${peak.hour}`} detail={`${peak.utilisation}% utilisation`}/><Metric label="Highest reported demand" value={highDemand[0].room.name} detail={`${highDemand[0].taken} taken observations`}/><Metric label="Top insight" value="Engineering Centre" detail="~40% unused capacity at 14:00"/></section>
+      <section className="grid gap-3 sm:grid-cols-3"><Metric label="Peak exam-week hour" value={`${peak.hour}`} detail={`${peak.utilisation}% utilisation`}/><Metric label="Highest reported demand" value={highDemand[0].room.name} detail={`${highDemand[0].taken} taken observations`}/><Metric label="Most unused capacity" value={mostUnusedBuilding.name} detail={`~${mostUnusedBuilding.unused}% unused at 14:00`}/></section>
 
       <section className="mt-5 rounded-2xl border border-border bg-card p-4"><h2 className="mb-4 font-bold">Utilisation by hour</h2><div className="h-72"><ResponsiveContainer width="100%" height="100%"><BarChart data={hourly} accessibilityLayer><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="hour"/><YAxis/><Tooltip/><Legend/><Bar dataKey="utilisation" name="Utilisation %" fill="oklch(0.52 0.15 155)"/></BarChart></ResponsiveContainer></div></section>
 
