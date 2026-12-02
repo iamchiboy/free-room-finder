@@ -5,16 +5,18 @@ export type Sync = "connecting" | "live" | "local" | "unreachable";
 const ROOM_IDS = new Set(ROOMS.map((r) => r.id));
 type Row = { room_id: unknown; status: unknown; kind: unknown; at: unknown; until: unknown };
 
-function accept(map: Record<string, Report>, row: Row) {
+function accept(map: Record<string, Report[]>, row: Row) {
   if (typeof row.room_id !== "string" || !ROOM_IDS.has(row.room_id)) return;
   const rep = validateReport({ status: row.status, kind: row.kind, at: Number(row.at), until: Number(row.until) });
   if (!rep) return;
-  const prev = map[row.room_id];
-  if (!prev || rep.at >= prev.at) map[row.room_id] = rep; // latest wins
+  const cur = map[row.room_id] ?? [];
+  if (!cur.some((r) => r.at === rep.at && r.status === rep.status)) {
+    map[row.room_id] = [...cur, rep].sort((a, b) => b.at - a.at).slice(0, 5);
+  }
 }
 
 export function useReports() {
-  const [reports, setReports] = useState<Record<string, Report>>({});
+  const [reports, setReports] = useState<Record<string, Report[]>>({});
   const [sync, setSync] = useState<Sync>("connecting");
   const clientRef = useRef<any>(null);
   const queues = useRef<Record<string, Promise<unknown>>>({});
@@ -53,7 +55,7 @@ export function useReports() {
   // Called only from user actions. Optimistic, then serialised write per room.
   const submit = useCallback((roomId: string, rep: Report) => {
     if (!ROOM_IDS.has(roomId) || !validateReport(rep)) return Promise.resolve(false);
-    setReports((cur) => ({ ...cur, [roomId]: rep }));
+    setReports((cur) => ({ ...cur, [roomId]: [rep, ...(cur[roomId] ?? [])].sort((a, b) => b.at - a.at).slice(0, 5) }));
     const client = clientRef.current;
     if (!client) return Promise.resolve(true);
     const run = (queues.current[roomId] ?? Promise.resolve()).then(async () => {
